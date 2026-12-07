@@ -1,0 +1,456 @@
+[
+  {
+    "name": "example_2000.dwg",
+    "bytes": 582572,
+    "elapsedMs": 814,
+    "painted": 7083,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "ADSK_SYSTEM_LIGHTS",
+        "color": "#ffffff",
+        "visible": false
+      },
+      {
+        "name": "Defpoints",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 2",
+        "color": "#ffff00",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 3",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {
+      "XLINE": 1,
+      "REGION": 2,
+      "POINT": 126,
+      "RAY": 1,
+      "WIPEOUT": 2,
+      "3DFACE": 2,
+      "3DSOLID": 1,
+      "POLYLINE2D": 1,
+      "TOLERANCE": 1,
+      "ACAD_TABLE": 1,
+      "MULTILEADER": 1,
+      "MLINE": 1,
+      "VIEWPORT": 2
+    },
+    "rendered": {
+      "LINE": 38,
+      "LWPOLYLINE": 11,
+      "ARC": 3,
+      "SPLINE": 2,
+      "ELLIPSE": 1,
+      "MTEXT": 10,
+      "TEXT": 2,
+      "ATTRIB": 4,
+      "INSERT": 10,
+      "CIRCLE": 8,
+      "HATCH": 1,
+      "SOLID": 13,
+      "DIMENSION": 9,
+      "POLYLINE3D": 1
+    },
+    "version": "AC1015",
+    "bounds": [
+      -2680430.0681091985,
+      -1672547.1795475576,
+      731426.8775168755,
+      1094412.8177514465
+    ]
+  },
+  {
+    "name": "example_2000.dxf",
+    "bytes": 1387952,
+    "elapsedMs": 716,
+    "painted": 7083,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "ADSK_SYSTEM_LIGHTS",
+        "color": "#ffffff",
+        "visible": false
+      },
+      {
+        "name": "Defpoints",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 2",
+        "color": "#ffff00",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 3",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {
+      "XLINE": 1,
+      "REGION": 2,
+      "POINT": 126,
+      "RAY": 1,
+      "WIPEOUT": 2,
+      "3DFACE": 2,
+      "3DSOLID": 1,
+      "POLYLINE2D": 1,
+      "TOLERANCE": 1,
+      "ACAD_TABLE": 1,
+      "MULTILEADER": 1,
+      "MLINE": 1,
+      "VIEWPORT": 2
+    },
+    "rendered": {
+      "LINE": 38,
+      "LWPOLYLINE": 11,
+      "ARC": 3,
+      "SPLINE": 2,
+      "ELLIPSE": 1,
+      "MTEXT": 10,
+      "TEXT": 2,
+      "ATTRIB": 4,
+      "INSERT": 10,
+      "CIRCLE": 8,
+      "HATCH": 1,
+      "SOLID": 13,
+      "DIMENSION": 9,
+      "POLYLINE3D": 1
+    },
+    "version": "AC1015",
+    "bounds": [
+      -2680430.0681091985,
+      -1672547.1795475578,
+      731426.8775168755,
+      1094412.8177514465
+    ]
+  },
+  {
+    "name": "example_2004.dwg",
+    "bytes": 187890,
+    "elapsedMs": 645,
+    "painted": 7083,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "ADSK_SYSTEM_LIGHTS",
+        "color": "#ffffff",
+        "visible": false
+      },
+      {
+        "name": "Defpoints",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 2",
+        "color": "#ffff00",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 3",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {
+      "XLINE": 1,
+      "REGION": 2,
+      "POINT": 126,
+      "RAY": 1,
+      "WIPEOUT": 2,
+      "3DFACE": 2,
+      "3DSOLID": 1,
+      "POLYLINE2D": 1,
+      "TOLERANCE": 1,
+      "ACAD_TABLE": 1,
+      "MULTILEADER": 1,
+      "MLINE": 1,
+      "VIEWPORT": 2
+    },
+    "rendered": {
+      "LINE": 38,
+      "LWPOLYLINE": 11,
+      "ARC": 3,
+      "SPLINE": 2,
+      "ELLIPSE": 1,
+      "MTEXT": 10,
+      "TEXT": 2,
+      "ATTRIB": 4,
+      "INSERT": 10,
+      "CIRCLE": 8,
+      "HATCH": 1,
+      "SOLID": 13,
+      "DIMENSION": 9,
+      "POLYLINE3D": 1
+    },
+    "version": "AC1018",
+    "bounds": [
+      -2680430.0681091985,
+      -1672547.1795475576,
+      731426.8775168755,
+      1094412.8177514465
+    ]
+  },
+  {
+    "name": "example_2007.dwg",
+    "bytes": 456000,
+    "elapsedMs": 645,
+    "painted": 7083,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "*ADSK_SYSTEM_LIGHTS",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Defpoints",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 2",
+        "color": "#ffff00",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 3",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {
+      "XLINE": 1,
+      "REGION": 2,
+      "POINT": 126,
+      "RAY": 1,
+      "WIPEOUT": 2,
+      "3DFACE": 2,
+      "3DSOLID": 1,
+      "POLYLINE2D": 1,
+      "TOLERANCE": 1,
+      "ACAD_TABLE": 1,
+      "MULTILEADER": 1,
+      "MLINE": 1,
+      "VIEWPORT": 2
+    },
+    "rendered": {
+      "LINE": 38,
+      "LWPOLYLINE": 11,
+      "ARC": 3,
+      "SPLINE": 2,
+      "ELLIPSE": 1,
+      "MTEXT": 10,
+      "TEXT": 2,
+      "ATTRIB": 4,
+      "INSERT": 10,
+      "CIRCLE": 8,
+      "HATCH": 1,
+      "SOLID": 13,
+      "DIMENSION": 9,
+      "POLYLINE3D": 1
+    },
+    "version": "AC1021",
+    "bounds": [
+      -2680430.0681091985,
+      -1672547.1795475576,
+      731426.8775168755,
+      1094412.8177514465
+    ]
+  },
+  {
+    "name": "example_2018.dwg",
+    "bytes": 149218,
+    "elapsedMs": 941,
+    "painted": 7083,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "*ADSK_SYSTEM_LIGHTS",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Defpoints",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 2",
+        "color": "#ffff00",
+        "visible": true
+      },
+      {
+        "name": "Tavolo 3",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {
+      "XLINE": 1,
+      "REGION": 2,
+      "POINT": 126,
+      "RAY": 1,
+      "WIPEOUT": 2,
+      "3DFACE": 2,
+      "3DSOLID": 1,
+      "POLYLINE2D": 1,
+      "TOLERANCE": 1,
+      "ACAD_TABLE": 1,
+      "MULTILEADER": 1,
+      "MLINE": 1,
+      "VIEWPORT": 2
+    },
+    "rendered": {
+      "LINE": 38,
+      "LWPOLYLINE": 11,
+      "ARC": 3,
+      "SPLINE": 2,
+      "ELLIPSE": 1,
+      "MTEXT": 10,
+      "TEXT": 2,
+      "ATTRIB": 4,
+      "INSERT": 10,
+      "CIRCLE": 8,
+      "HATCH": 1,
+      "SOLID": 13,
+      "DIMENSION": 9,
+      "POLYLINE3D": 1
+    },
+    "version": "AC1032",
+    "bounds": [
+      -2680430.0681091985,
+      -1672547.1795475576,
+      731426.8775168755,
+      1094412.8177514465
+    ]
+  },
+  {
+    "name": "pafta-plan.dxf",
+    "bytes": 4755,
+    "elapsedMs": 276,
+    "painted": 32414,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Donatı",
+        "color": "#00ffff",
+        "visible": true
+      },
+      {
+        "name": "Duvarlar",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Ölçüler",
+        "color": "#808080",
+        "visible": true
+      },
+      {
+        "name": "Yazılar",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {},
+    "rendered": {
+      "LINE": 43,
+      "ARC": 1,
+      "CIRCLE": 2
+    },
+    "version": "AC1021",
+    "bounds": [
+      0,
+      0,
+      10800,
+      7700
+    ]
+  },
+  {
+    "name": "stress-30mib.dxf",
+    "bytes": 31457217,
+    "elapsedMs": 4069,
+    "painted": 32414,
+    "type": "loaded",
+    "layers": [
+      {
+        "name": "0",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Donatı",
+        "color": "#00ffff",
+        "visible": true
+      },
+      {
+        "name": "Duvarlar",
+        "color": "#ffffff",
+        "visible": true
+      },
+      {
+        "name": "Ölçüler",
+        "color": "#808080",
+        "visible": true
+      },
+      {
+        "name": "Yazılar",
+        "color": "#00ffff",
+        "visible": true
+      }
+    ],
+    "skipped": {},
+    "rendered": {
+      "LINE": 43,
+      "ARC": 1,
+      "CIRCLE": 2
+    },
+    "version": "AC1021",
+    "bounds": [
+      0,
+      0,
+      10800,
+      7700
+    ]
+  }
+]

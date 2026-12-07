@@ -16,7 +16,6 @@ expo-env.d.ts
 *.p8
 *.p12
 *.key
-*.mobileprovision
 
 # Metro
 .metro-health-check*
@@ -37,5 +36,22 @@ yarn-error.*
 *.tsbuildinfo
 
 # generated native folders
-/ios
 /android
+modules/**/build/
+
+# Build inputs and local verification artifacts
+.npm-cache/
+.bundle/
+renderer/generated/
+test-data/*.dwg
+reports/*.log
+test-data/example_*.dxf
+reports/*.apk
+reports/*.xml
+reports/*.webp
+
+reports/*.png
+
+test-data/stress-*.dxf
+
+.avd/
