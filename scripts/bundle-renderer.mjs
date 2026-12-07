@@ -14,7 +14,7 @@ const [wasm, html, worker, viewer] = await Promise.all([
   readFile('renderer/index.html'),
   build({
     ...common, entryPoints: ['renderer/parser.ts'], external: ['node:module'],
-    // Emscripten receives wasmBinary and locateFile explicitly in the worker.
+    // The worker supplies a same-origin URL to Emscripten.
     define: { 'import.meta.url': '""' },
     plugins: [{
       name: 'wasm-glue',
@@ -26,9 +26,9 @@ const [wasm, html, worker, viewer] = await Promise.all([
   build({ ...common, entryPoints: ['renderer/viewer.ts'] }),
 ]);
 
-const workerSource = 'self.paftaWasm=' + JSON.stringify(wasm.toString('base64')) + ';\n' + worker.outputFiles[0].text;
 const files = {
-  'parser.js': 'window.paftaWorker=' + JSON.stringify(workerSource) + ';\n',
+  'parser.js': worker.outputFiles[0].contents,
+  'libredwg-web.wasm': wasm,
   'viewer.js': viewer.outputFiles[0].contents,
   'index.html': html,
 };

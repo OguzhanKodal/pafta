@@ -1,0 +1,13 @@
+[
+  {
+    "file": "pafta-plan.dxf",
+    "bytes": 4755,
+    "peakRendererMiB": 185.5,
+    "status": "memory",
+    "elapsedMs": 203,
+    "parseMs": null,
+    "phase": "start",
+    "detail": "Uncaught RangeError: WebAssembly.Memory(): Out of memory",
+    "limited": false
+  }
+]

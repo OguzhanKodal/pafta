@@ -1,10 +1,10 @@
 import { emptyBounds, union } from './geometry';
-import type { Bounds, Command, Drawing, Event, Label, Plot, Point, Style } from './protocol';
+import { failure, loadTimeout, maxDrawingBytes } from './protocol';
+import type { Bounds, Command, Drawing, Event, Label, Plot, Point, Style, WorkerEvent } from './protocol';
 
 declare global {
   interface Window {
-    paftaWorker: string;
-    ReactNativeWebView?: { postMessage(message: string): void };
+    PaftaBridge?: { postMessage(message: string): void };
     pafta: { command(command: Command): void };
   }
 }
@@ -14,7 +14,6 @@ const screen = canvas.getContext('2d', { alpha: false })!;
 const dark = '#0E0F12';
 const paper = '#F3F4F1';
 const mint = '#8CE6CA';
-const maxBytes = 30 * 1024 * 1024;
 type Cached = Label | (Style & { kind: Plot['kind']; bounds: Bounds; path: Path2D });
 type Camera = { x: number; y: number; scale: number };
 const view: Camera = { x: 0, y: 0, scale: 1 };
@@ -26,19 +25,18 @@ let bottomInset = 0;
 let minScale = 1e-12;
 let maxScale = 1e8;
 let frame = 0;
+let moving = false;
+let settle: ReturnType<typeof setTimeout> | undefined;
 let light = false;
 let scene: Drawing | undefined;
 let cache: Cached[] = [];
 const layerVisibility = new Map<string, boolean>();
-let bytes: Uint8Array<ArrayBuffer> | undefined;
-let offset = 0;
-let format: 'DWG' | 'DXF';
-let worker: Worker | undefined;
+let opened = false;
 let measuring = false;
 let points: Point[] = [];
 
 function emit(event: Event) {
-  window.ReactNativeWebView?.postMessage(JSON.stringify(event));
+  window.PaftaBridge?.postMessage(JSON.stringify(event));
   window.dispatchEvent(new CustomEvent('pafta-event', { detail: event }));
 }
 
@@ -90,7 +88,8 @@ function ink(color: string, onLight: boolean) {
   return color;
 }
 
-function paint(ctx: CanvasRenderingContext2D, camera: Camera, w: number, h: number, pixelRatio: number, onLight: boolean) {
+function paint(ctx: CanvasRenderingContext2D, camera: Camera, w: number, h: number, pixelRatio: number,
+  onLight: boolean, deadline = Infinity) {
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   ctx.fillStyle = onLight ? paper : dark;
   ctx.fillRect(0, 0, w, h);
@@ -104,7 +103,9 @@ function paint(ctx: CanvasRenderingContext2D, camera: Camera, w: number, h: numb
   const right = (w - x + padding) / scale;
   const top = (y + padding) / scale;
   const bottom = (y - h - padding) / scale;
-  for (const item of cache) {
+  for (let i = 0; i < cache.length; i++) {
+    if (deadline !== Infinity && i % 128 === 0 && performance.now() >= deadline) break;
+    const item = cache[i];
     const [x0, y0, x1, y1] = item.bounds;
     if (x1 < left || x0 > right || y1 < bottom || y0 > top || !visible(item)) continue;
     const color = ink(item.color, onLight);
@@ -131,7 +132,7 @@ function paint(ctx: CanvasRenderingContext2D, camera: Camera, w: number, h: numb
 
 function draw() {
   frame = 0;
-  paint(screen, view, width, height, density, light);
+  paint(screen, view, width, height, density, light, moving && cache.length > 8_000 ? performance.now() + 10 : Infinity);
   if (!points.length) return;
   screen.setTransform(density, 0, 0, density, 0, 0);
   screen.strokeStyle = light ? '#166952' : mint;
@@ -155,13 +156,23 @@ function invalidate() {
   if (!frame) frame = requestAnimationFrame(draw);
 }
 
+function redrawDuringGesture() {
+  moving = true;
+  clearTimeout(settle);
+  settle = setTimeout(() => {
+    moving = false;
+    invalidate();
+  }, 120);
+  invalidate();
+}
+
 function resize() {
   const oldWidth = width;
   const oldHeight = height;
   width = canvas.clientWidth;
   height = canvas.clientHeight;
   if (!width || !height) return;
-  density = Math.min(devicePixelRatio || 1, 3);
+  density = Math.min(devicePixelRatio || 1, cache.length > 8_000 ? 1.5 : 2);
   canvas.width = Math.round(width * density);
   canvas.height = Math.round(height * density);
   view.x += (width - oldWidth) / 2;
@@ -177,7 +188,7 @@ function zoom(center: Point, ratio: number, previous = center) {
   view.x = center.x - (previous.x - view.x) * change;
   view.y = center.y - (previous.y - view.y) * change;
   view.scale = next;
-  invalidate();
+  redrawDuringGesture();
 }
 
 const fingers = new Map<number, Point>();
@@ -205,7 +216,7 @@ canvas.addEventListener('pointermove', (event) => {
   } else if (!start || start.moved) {
     view.x += next.x - previous.x;
     view.y += next.y - previous.y;
-    invalidate();
+    redrawDuringGesture();
   }
 });
 canvas.addEventListener('pointerup', (event) => {
@@ -249,10 +260,12 @@ function preview() {
   return thumb.toDataURL('image/webp', 0.7);
 }
 
-async function show(drawing: Drawing | null) {
-  if (!drawing) { emit({ type: 'error', reason: 'parse' }); return; }
-  if (!drawing.items.length) { emit({ type: 'error', reason: 'empty' }); return; }
-  emit({ type: 'progress', phase: 'draw' });
+async function show(drawing: Drawing, pending: () => boolean): Promise<Event> {
+  if (!drawing.items.length) {
+    return { type: 'error', reason: drawing.skipped.DXF_KISMI_OKUMA ? 'corrupt' : drawing.skipped.GEOMETRI_SINIRI ? 'complex' : 'empty',
+      detail: JSON.stringify(drawing.skipped) };
+  }
+  emit({ type: 'progress', phase: 'draw', version: drawing.version });
   cache = [];
   layerVisibility.clear();
   for (const layer of drawing.layers) layerVisibility.set(layer.name, layer.visible);
@@ -261,69 +274,105 @@ async function show(drawing: Drawing | null) {
     cache.push(item.kind === 'text' ? item : prep(item));
     if (performance.now() - tick > 9) {
       await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+      if (!pending()) return { type: 'error', reason: 'timeout', detail: 'Canvas hazırlığı' };
       tick = performance.now();
     }
   }
   scene = { ...drawing, items: [] };
+  resize();
   fit();
   const skipped = Object.values(drawing.skipped).reduce((sum, n) => sum + n, 0);
   if (skipped) console.info('[Pafta] Atlanan çizim nesneleri', drawing.skipped);
-  emit({ type: 'loaded', layers: drawing.layers, skipped: drawing.skipped, rendered: drawing.rendered,
-    version: drawing.version, bounds: drawing.bounds, thumbnail: preview() });
+  // Paint the first frame inside the guarded load path.
+  if (frame) cancelAnimationFrame(frame);
+  draw();
+  return { type: 'loaded', layers: drawing.layers, skipped: drawing.skipped, rendered: drawing.rendered,
+    version: drawing.version, bounds: drawing.bounds, thumbnail: preview() };
 }
 
-function parse(buffer: ArrayBuffer) {
-  emit({ type: 'progress', phase: 'parse' });
-  const address = URL.createObjectURL(new Blob([window.paftaWorker], { type: 'text/javascript' }));
-  worker = new Worker(address);
-  const finish = () => {
+function open(message: Extract<Command, { type: 'open' }>) {
+  if (opened) return;
+  opened = true;
+  if (!Number.isSafeInteger(message.size) || message.size <= 0 || message.size > maxDrawingBytes) {
+    emit({ type: 'error', reason: 'read', detail: 'Dosya boyutu geçersiz: ' + message.size });
+    return;
+  }
+
+  let worker: Worker | undefined;
+  let pending = true;
+  const timeout = setTimeout(() => finish({ type: 'error', reason: 'timeout',
+    detail: 'Çizim için ayrılan süre doldu.' }), loadTimeout(message.size));
+  function terminate() {
     worker?.terminate();
     worker = undefined;
-    URL.revokeObjectURL(address);
+  }
+  function finish(event: Event) {
+    if (!pending) return;
+    pending = false;
+    clearTimeout(timeout);
+    clearTimeout(heartbeat);
+    terminate();
+    window.removeEventListener('unhandledrejection', onRejection);
+    if (event.type === 'error') {
+      scene = undefined;
+      cache = [];
+    }
+    emit(event);
+  }
+  const onRejection = (event: PromiseRejectionEvent) => {
+    event.preventDefault();
+    finish(failure(event.reason, 'unknown'));
   };
-  worker.onmessage = (event: MessageEvent<Drawing | null>) => {
-    finish();
-    void show(event.data);
-  };
-  worker.onerror = (error) => {
-    console.error('[Pafta] Çizim işçisi', error.message);
-    finish();
-    emit({ type: 'error', reason: 'parse' });
-  };
-  worker.postMessage({ bytes: buffer, format }, [buffer]);
+  window.addEventListener('unhandledrejection', onRejection);
+  // Heartbeats are expected during async startup/I/O. Synchronous WASM phases
+  // can block the worker event loop and are governed by the hard deadline.
+  let heartbeat: ReturnType<typeof setTimeout> | undefined;
+  function checkHeartbeat() {
+    clearTimeout(heartbeat);
+    heartbeat = setTimeout(() => finish({ type: 'error', reason: 'timeout',
+      detail: 'Çizim işçisi başlatılamadı veya yanıt vermiyor.' }), 12_000);
+  }
+  try {
+    checkHeartbeat();
+    worker = new Worker(new URL('parser.js', location.href));
+    let waitingForIO = true;
+    worker.onmessage = ({ data }: MessageEvent<WorkerEvent>) => {
+      switch (data.type) {
+        case 'heartbeat':
+          if (waitingForIO) checkHeartbeat();
+          break;
+        case 'progress':
+          waitingForIO = data.phase === 'wasm' || data.phase === 'read';
+          if (waitingForIO) checkHeartbeat();
+          else clearTimeout(heartbeat);
+          emit(data);
+          break;
+        case 'drawing':
+          terminate();
+          void show(data.drawing, () => pending).then(finish, (error) => finish(failure(error, 'unknown')));
+          break;
+        case 'error':
+          finish(data);
+          break;
+      }
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      finish(failure(event.message || 'Çizim işçisi durdu.', 'unknown'));
+    };
+    worker.onmessageerror = () => finish(failure('Çizim işçisinin yanıtı okunamadı.', 'unknown'));
+    worker.postMessage({ size: message.size, format: message.format });
+  } catch (error) {
+    finish(failure(error, 'unknown'));
+  }
 }
 
 window.pafta = {
   command(message) {
     switch (message.type) {
-      case 'begin':
-        if (!Number.isSafeInteger(message.size) || message.size <= 0 || message.size > maxBytes) {
-          emit({ type: 'error', reason: 'format' });
-          return;
-        }
-        bytes = new Uint8Array(message.size);
-        offset = 0;
-        format = message.format;
-        emit({ type: 'ack', offset });
+      case 'open':
+        open(message);
         break;
-      case 'chunk': {
-        if (!bytes || offset !== message.offset) return;
-        const data = atob(message.data);
-        if (!data.length || data.length > bytes.length - offset) {
-          bytes = undefined;
-          emit({ type: 'error', reason: 'format' });
-          return;
-        }
-        for (let i = 0; i < data.length; i++) bytes[offset + i] = data.charCodeAt(i);
-        offset += data.length;
-        if (offset < bytes.length) emit({ type: 'ack', offset });
-        else {
-          const buffer = bytes.buffer;
-          bytes = undefined;
-          parse(buffer);
-        }
-        break;
-      }
       case 'fit':
         topInset = message.top;
         bottomInset = message.bottom;

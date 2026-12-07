@@ -30,23 +30,17 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 The on-device test APK uses an ARM64 release build with `-PreactNativeArchitectures=arm64-v8a -Pandroid.enableMinifyInReleaseBuilds=false`. The command above uses the project’s default ABI and optimizer settings.
 
-The renderer is built into Android assets by the config plugin on prebuild. Run `npm run renderer` before a Gradle rebuild if you changed renderer code. An Android WebView with Canvas2D, blob workers and WebAssembly support is required.
+The renderer is built into Android assets by the config plugin on prebuild. Run `npm run renderer` before a Gradle rebuild if you changed renderer code. An Android WebView with Canvas2D, dedicated workers and WebAssembly support is required.
 
 ## Verify
 
 ```sh
 npm run typecheck
 npm run lint
-for version in 2000 2004 2007 2018; do
-  curl -fsSL "https://raw.githubusercontent.com/LibreDWG/libredwg/master/test/test-data/example_$version.dwg" \
-    -o "test-data/example_$version.dwg"
-done
-curl -fsSL https://raw.githubusercontent.com/LibreDWG/libredwg/master/test/test-data/example_2000.dxf \
-  -o test-data/example_2000.dxf
 npm run test:renderer
 ```
 
-The Playwright check uses installed Chrome in offline mode and writes screenshots and an entity/skip report to `reports/`. Set `PAFTA_BROWSER` to a Playwright Chromium channel if needed. CAD fixtures are kept out of Git and come from [GNU LibreDWG's test data](https://github.com/LibreDWG/libredwg/tree/master/test/test-data).
+Download the optional fixtures listed in [test-data/SOURCES.md](test-data/SOURCES.md) before running the full corpus. The test serves the production renderer and fixtures on loopback with the same MIME types as Android. It records each result, parse time and sampled renderer RSS in `reports/stability-corpus.json`. Run `npm run test:renderer -- --smoke pafta-plan.dxf` for drawing pixels, thumbnail and measurement checks with the tracked fixture. Set `PAFTA_BROWSER` to a Playwright Chromium channel if needed.
 
 ## License
 

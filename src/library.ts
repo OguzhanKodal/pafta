@@ -1,8 +1,10 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-export const maxBytes = 30 * 1024 * 1024;
+import { maxDrawingBytes } from '../renderer/protocol';
+
+export const maxBytes = maxDrawingBytes;
 const root = new Directory(Paths.document, 'pafta');
-export type Recent = { id: string; name: string; size: number; opened: number; format: 'DWG' | 'DXF' };
+export type Recent = { id: string; name: string; size: number; opened: number; format: 'DWG' | 'DXF'; version?: string };
 export type Incoming = { uri: string; name: string; size?: number };
 export class ImportError extends Error {}
 
@@ -25,8 +27,11 @@ export async function getRecent(id: string): Promise<Recent | undefined> {
   if (!validId(id)) return;
   try {
     const value: Recent = JSON.parse(await meta(id).text());
+    const file = drawingFile(id);
     if (value.id === id && typeof value.name === 'string' && typeof value.opened === 'number' &&
-        (value.format === 'DWG' || value.format === 'DXF') && drawingFile(id).exists) return value;
+        (value.format === 'DWG' || value.format === 'DXF') && file.exists) {
+      return { ...value, size: file.size };
+    }
   } catch {
     // A partially imported or removed file has no visible recent entry.
   }
@@ -62,7 +67,8 @@ export async function importDrawing(input: Incoming): Promise<Recent> {
         handle.close();
       }
     })();
-    const format = /^AC\d{4}/.test(signature) ? 'DWG'
+    const version = (signature.match(/^(?:AC\d{4}|AC1\.\d\d|AC[2-9]\.\d)/) ?? signature.match(/\bAC\d{4}\b/))?.[0];
+    const format = /^(?:AC\d{4}|AC1\.\d\d|AC[2-9]\.\d)/.test(signature) ? 'DWG'
       : /^AutoCAD Binary DXF\r\n\x1A/.test(signature) ||
         /(?:^|[\r\n])\s*0\s*[\r\n]+\s*(SECTION|EOF)\s*(?:[\r\n]|$)/i.test(signature) ? 'DXF' : undefined;
     if (!format || (suppliedType && suppliedType !== format)) {
@@ -72,7 +78,7 @@ export async function importDrawing(input: Incoming): Promise<Recent> {
     const dir = entry(id);
     dir.create({ intermediates: true });
     const name = input.name.trim().slice(0, 200) || 'Çizim.' + format.toLowerCase();
-    const recent: Recent = { id, name, size, opened: Date.now(), format };
+    const recent: Recent = { id, name, size, opened: Date.now(), format, version };
     try {
       await source.copy(drawingFile(id));
       meta(id).write(JSON.stringify(recent));

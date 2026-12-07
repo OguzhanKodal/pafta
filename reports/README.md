@@ -1,6 +1,14 @@
-# Pafta 1.0.0 verification
+# Pafta release verification
 
-## Offline Chrome
+## Pafta 1.0.1
+
+[Pafta-1.0.1.apk](Pafta-1.0.1.apk) is the ARM64 local release, 40,204,852 bytes, with Android versionCode 2. The certificate matches Pafta 1.0.0 and the APK installed over the existing emulator install with `adb install -r`. The release omits `android.permission.INTERNET`.
+
+See [stability.md](stability.md) for the Chrome corpus, memory measurements, and Android recovery checks. Fixture provenance is in [test-data/SOURCES.md](../test-data/SOURCES.md).
+
+## Pafta 1.0.0 verification
+
+### Offline Chrome
 
 Playwright loaded the same asset page as the Android WebView directly from disk with its browser context offline. It verified parsing, non-background drawing pixels, and thumbnail creation for the four upstream LibreDWG DWG fixtures and the R2000 DXF fixture.
 
@@ -16,7 +24,7 @@ Playwright loaded the same asset page as the Android WebView directly from disk 
 
 The transfer fixture adds DXF comments to the small plan to exercise byte volume. It is not a benchmark for dense geometry. Offline Chromium also verified pinch, pan, fit, double-tap and a two-point measurement. Machine-readable counts are in [renderer-results.json](renderer-results.json).
 
-## Android and release
+### Android and release
 
 Tested with the fresh Pafta_Verification Android 35 ARM64 emulator in airplane mode, using system Android WebView 124. The provided biDaha_Pixel AVD reported its emulated storage as unmountable after a reboot, so the new AVD was used without resetting the existing AVD.
 

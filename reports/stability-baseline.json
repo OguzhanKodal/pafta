@@ -1,0 +1,62 @@
+[
+  {
+    "file": "real-world/Topo_25_Foot.dwg",
+    "bytes": 8767360,
+    "peakRendererMiB": 527.3,
+    "readyRendererMiB": 251.9,
+    "status": "ok",
+    "elapsedMs": 1787,
+    "parseMs": 1329,
+    "phase": "draw",
+    "version": "AC1021",
+    "limited": false
+  },
+  {
+    "file": "stress-30mib.dxf",
+    "bytes": 31457217,
+    "peakRendererMiB": 560.5,
+    "readyRendererMiB": 257.9,
+    "status": "ok",
+    "elapsedMs": 2507,
+    "parseMs": 364,
+    "phase": "draw",
+    "version": "AC1021",
+    "limited": false
+  },
+  {
+    "file": "real-world/Wellington-Gaps.dwg",
+    "bytes": 25221981,
+    "peakRendererMiB": 867,
+    "readyRendererMiB": 251.3,
+    "status": "ok",
+    "elapsedMs": 7697,
+    "parseMs": 6625,
+    "phase": "draw",
+    "version": "AC1014",
+    "limited": false
+  },
+  {
+    "file": "real-world/Topo_25_Foot.dwg",
+    "bytes": 8767360,
+    "peakRendererMiB": 608.3,
+    "readyRendererMiB": 253,
+    "status": "ok",
+    "elapsedMs": 1323,
+    "parseMs": 1018,
+    "phase": "draw",
+    "version": "AC1021",
+    "limited": false
+  },
+  {
+    "file": "stress-30mib.dxf",
+    "bytes": 31457217,
+    "peakRendererMiB": 555.4,
+    "readyRendererMiB": 251.9,
+    "status": "ok",
+    "elapsedMs": 1451,
+    "parseMs": 334,
+    "phase": "draw",
+    "version": "AC1021",
+    "limited": false
+  }
+]

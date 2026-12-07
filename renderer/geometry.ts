@@ -187,15 +187,28 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
   if (invalidMesh) drawing.skipped.GECERSIZ_AG = invalidMesh;
   const skip = (type: string) => { drawing.skipped[type] = (drawing.skipped[type] ?? 0) + 1; };
   const count = (type: string) => { drawing.rendered[type] = (drawing.rendered[type] ?? 0) + 1; };
-  let pointsRemaining = 3_000_000;
-  let visitsRemaining = 400_000;
+  let pointsRemaining = 750_000;
+  let visitsRemaining = 200_000;
+  let textRemaining = 500_000;
+  const maxItems = 65_000;
+  function hasBudget() {
+    return visitsRemaining > 0 && pointsRemaining > 0 && drawing.items.length < maxItems;
+  }
+  const maxCurveInput = 8_000;
+
+  function withinLimit(count: number) {
+    if (count <= maxCurveInput) return true;
+    skip('GEOMETRI_SINIRI');
+    return false;
+  }
 
   function visit(entity: DwgEntity, container: Container) {
-    if (entity.isVisible === false || entity.isInPaperSpace) return;
-    if (--visitsRemaining < 0 || pointsRemaining <= 0) {
+    if (!hasBudget()) {
       skip('GEOMETRI_SINIRI');
       return;
     }
+    visitsRemaining--;
+    if (entity.isVisible === false || entity.isInPaperSpace) return;
     const layerName = !entity.layer || entity.layer === '0' ? container.layer : entity.layer;
     let layer = layers.get(layerName);
     if (!layer) {
@@ -211,7 +224,12 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
     const before = drawing.items.length;
     function plot(paths: Point[][], closed = false, kind: 'stroke' | 'fill' = 'stroke', transform = matrix) {
       const bounds = emptyBounds();
-      const packed = paths.map((path) => {
+      const packed: number[][] = [];
+      for (const path of paths) {
+        if (path.length > pointsRemaining) {
+          skip('GEOMETRI_SINIRI');
+          return;
+        }
         const coordinates: number[] = [];
         for (const point of path) {
           const p = apply(transform, point);
@@ -219,10 +237,11 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
           include(bounds, p.x, p.y);
           coordinates.push(p.x, p.y);
         }
-        return coordinates;
-      }).filter((path) => path.length >= 4);
+        if (coordinates.length < 4) continue;
+        packed.push(coordinates);
+        pointsRemaining -= coordinates.length / 2;
+      }
       if (!packed.length) return;
-      pointsRemaining -= packed.reduce((sum, path) => sum + path.length / 2, 0);
       drawing.items.push({ ...style, kind, paths: packed, closed, bounds });
     }
     function block(name: string, transform: (base: Point, row: number, col: number) => Matrix, rows = 1, cols = 1) {
@@ -232,15 +251,20 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
         skip(entity.type);
         return false;
       }
+      if (!record.entities.length) return true;
       active.add(key);
-      for (let row = 0; row < rows && visitsRemaining > 0; row++) {
-        for (let col = 0; col < cols && visitsRemaining > 0; col++) {
+      for (let row = 0; row < rows && hasBudget(); row++) {
+        for (let col = 0; col < cols && hasBudget(); col++) {
           const local = compose(matrix, transform(record.basePoint ?? origin, row, col));
           const child = { matrix: local, layer: layerName, style, depth: container.depth + 1 };
-          for (const member of record.entities) visit(member, child);
+          for (const member of record.entities) {
+            if (!hasBudget()) break;
+            visit(member, child);
+          }
         }
       }
       active.delete(key);
+      if (!hasBudget()) skip('GEOMETRI_SINIRI');
       return true;
     }
     const ent = entity as Supported;
@@ -252,6 +276,7 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
       case 'POLYLINE2D':
       case 'POLYLINE3D': {
         if (ent.flag & (ent.type === 'LWPOLYLINE' ? 0 : 80)) { skip(ent.type); return; }
+        if (!withinLimit(ent.vertices.length)) break;
         const closed = !!(ent.flag & 1);
         const local = ent.type === 'POLYLINE3D' ? matrix
           : compose(matrix, plane(ent.extrusionDirection, ent.elevation));
@@ -279,14 +304,23 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
       }
       case 'SPLINE': {
         const control = ent.controlPoints ?? [];
+        if (!withinLimit(Math.max(control.length, ent.fitPoints?.length ?? 0))) break;
         plot([control.length ? spline(control, ent.knots ?? [], ent.degree, ent.weights) : ent.fitPoints ?? []],
           !!(ent.flag & 1));
         break;
       }
-      case 'HATCH':
+      case 'HATCH': {
+        let inputs = 0;
+        for (const path of ent.boundaryPaths) {
+          inputs += 'vertices' in path ? path.vertices.length : path.edges.reduce((sum, edge) =>
+            sum + ('controlPoints' in edge ? edge.controlPoints.length : 1), 0);
+          if (inputs > maxCurveInput) break;
+        }
+        if (!withinLimit(inputs)) break;
         plot(ent.boundaryPaths.map(hatchLoop), true, ent.solidFill ? 'fill' : 'stroke',
           compose(matrix, plane(ent.extrusionDirection, ent.offsetVector?.z)));
         break;
+      }
       case 'SOLID':
       case 'TRACE':
         plot([[ent.corner1, ent.corner2, ent.corner4 ?? ent.corner3, ent.corner3]], true, 'fill',
@@ -314,6 +348,11 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
         const label = ent.type === 'ATTRIB' ? { ...ent.text, type: 'TEXT' as const } : ent;
         const mtext = label.type === 'MTEXT';
         if (!label.text || !label.textHeight) break;
+        if (label.text.length > Math.min(8_000, textRemaining)) {
+          skip('GEOMETRI_SINIRI');
+          break;
+        }
+        textRemaining -= label.text.length;
         const attachment = mtext ? (label.attachmentPoint || 1) - 1 : 0;
         const alignment = mtext ? attachment % 3 : label.halign;
         const baseline = mtext ? (['top', 'middle', 'bottom'] as const)[Math.floor(attachment / 3)]
@@ -351,8 +390,16 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
   }
 
   const model: Container = { matrix: identity, layer: '0', style: { color: fixedColors[7], layers: [] }, depth: 0 };
-  for (const entity of db.entities) visit(entity, model);
+  for (const entity of db.entities) {
+    if (!hasBudget()) {
+      skip('GEOMETRI_SINIRI');
+      break;
+    }
+    visit(entity, model);
+  }
   for (const item of drawing.items) union(drawing.bounds, item.bounds);
-  drawing.layers = [...layers.values()].sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  const usedLayers = new Set<string>();
+  for (const item of drawing.items) for (const layer of item.layers) usedLayers.add(layer);
+  drawing.layers = [...usedLayers].map((name) => layers.get(name)!).sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
   return drawing;
 }

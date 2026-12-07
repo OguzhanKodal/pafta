@@ -1,0 +1,13 @@
+[
+  {
+    "file": "pafta-plan.dxf",
+    "bytes": 4755,
+    "peakRendererMiB": 178.3,
+    "status": "unknown",
+    "elapsedMs": 1191,
+    "parseMs": null,
+    "phase": "wasm",
+    "detail": "WebAssembly.instantiate(): BufferSource argument is empty",
+    "limited": false
+  }
+]

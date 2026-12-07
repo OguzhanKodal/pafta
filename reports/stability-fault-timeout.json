@@ -1,0 +1,13 @@
+[
+  {
+    "file": "pafta-plan.dxf",
+    "bytes": 4755,
+    "peakRendererMiB": 174.5,
+    "status": "timeout",
+    "elapsedMs": 20131,
+    "parseMs": 19595,
+    "phase": "parse",
+    "detail": "Çizim için ayrılan süre doldu.",
+    "limited": false
+  }
+]

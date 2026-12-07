@@ -1,7 +1,7 @@
 import { Stack, router, usePathname } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { Alert } from 'react-native';
-import { inbox } from '../inbox';
+import { inbox, takeIncomingFile } from '../inbox';
 import { importDrawing, ImportError } from '../library';
 import { usePalette } from '../theme';
 
@@ -20,7 +20,7 @@ export default function Layout() {
       while (pending.current) {
         pending.current = false;
         try {
-          let file = await inbox.take();
+          let file = await takeIncomingFile();
           let showingViewer = route.current === '/viewer';
           while (file) {
             const recent = await importDrawing(file);
@@ -28,12 +28,11 @@ export default function Layout() {
             if (showingViewer) router.setParams(destination.params);
             else router.push(destination);
             showingViewer = true;
-            file = await inbox.take();
+            file = await takeIncomingFile();
           }
         } catch (error) {
           const reason = error instanceof ImportError ? error.message
-            : error instanceof Error && error.message.includes('size')
-              ? 'En fazla 30 MB büyüklüğünde dosya açılabilir.' : 'Paylaşılan dosya okunamadı.';
+            : 'Paylaşılan dosya okunamadı.';
           Alert.alert('Dosya açılamadı', reason);
         }
       }

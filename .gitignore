@@ -43,7 +43,11 @@ modules/**/build/
 .npm-cache/
 .bundle/
 renderer/generated/
-test-data/*.dwg
+test-data/**/*.[dD][wW][gG]
+test-data/libredwg/
+test-data/real-world/
+test-data/.libredwg*
+renderer/baseline/
 reports/*.log
 test-data/example_*.dxf
 reports/*.apk

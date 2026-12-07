@@ -1,119 +1,165 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { EncodingType, readAsStringAsync } from 'expo-file-system/legacy';
+import { requireNativeView } from 'expo';
+import Constants from 'expo-constants';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import WebView, { type WebViewMessageEvent } from 'react-native-webview';
-import type { Command, Event, Layer } from '../../renderer/protocol';
-import { drawingFile, getRecent, saveThumbnail, type Recent } from '../library';
+import { loadTimeout, type Command, type Event, type Failure, type Layer, type Phase, type Reason } from '../../renderer/protocol';
+import { inbox } from '../inbox';
+import { getRecent, saveThumbnail, type Recent } from '../library';
 import { canvasDark, canvasLight, mint, usePalette } from '../theme';
 import { IconButton, Sheet } from '../ui';
 
-const page = 'file:///android_asset/pafta/index.html';
-const step = 192 * 1024;
+type BrowserRef = { send(command: string): Promise<void> };
+type BrowserProps = ViewProps & {
+  ref: React.Ref<BrowserRef>;
+  drawingId: string;
+  onMessage(event: NativeSyntheticEvent<{ data: string }>): void;
+  onFailure(event: NativeSyntheticEvent<Pick<Failure, 'reason' | 'detail'>>): void;
+};
+const DrawingView = requireNativeView<BrowserProps>('PaftaInbox');
+const phases: Record<Phase, string> = {
+  start: 'Görüntüleyici açılıyor', read: 'Dosya okunuyor', wasm: 'Çizim motoru başlatılıyor',
+  parse: 'Çizim okunuyor', convert: 'Nesneler dönüştürülüyor',
+  geometry: 'Çizim geometrisi hazırlanıyor', draw: 'Çizim ekrana yerleştiriliyor',
+};
+const errors: Record<Reason, string> = {
+  unsupported: 'Desteklenmeyen DWG sürümü',
+  corrupt: 'Çizim dosyası bozuk veya eksik.',
+  memory: 'Bu çizim için bellek yetmedi.',
+  renderer: 'Görüntüleyici beklenmedik şekilde kapandı.',
+  timeout: 'Çizim açılırken zaman aşımına uğradı.',
+  read: 'Çizim dosyası okunamadı.',
+  empty: 'Görüntülenebilir çizim nesnesi bulunamadı.',
+  complex: 'Bu çizim görüntülemek için fazla karmaşık.',
+  unknown: 'Çizim açılırken bir hata oluştu.',
+};
 const units: Record<number, string> = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm',
   7: 'km', 8: 'µin', 9: 'mil', 10: 'yd', 11: 'Å', 12: 'nm', 13: 'µm', 14: 'dm' };
 const decimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 });
-type Load = { status: 'start' | 'transfer' | 'parse' | 'draw' | 'loaded' | 'error'; fraction?: number; message?: string };
 type Measurement = Extract<Event, { type: 'measurement' }>;
 
 export default function ViewerRoute() {
-  const params = useLocalSearchParams<{ id: string }>();
-  return <Viewer key={params.id} id={params.id} />;
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return <DrawingSession key={id} id={id} />;
 }
 
-function Viewer({ id }: { id: string }) {
-  const web = useRef<WebView<object>>(null);
-  const alive = useRef(true);
-  const sent = useRef(-1);
+function DrawingSession({ id }: { id: string }) {
+  const [attempt, setAttempt] = useState(0);
+  return <Viewer key={attempt} id={id} retry={() => setAttempt((value) => value + 1)} />;
+}
+
+function Viewer({ id, retry }: { id: string; retry(): void }) {
+  const web = useRef<BrowserRef>(null);
+  const started = useRef(0);
+  const phase = useRef<Phase>('start');
+  const version = useRef<string | undefined>(undefined);
+  const result = useRef<'loading' | 'loaded' | 'error'>('loading');
   const palette = usePalette();
   const { top, bottom } = useSafeAreaInsets();
   const [recent, setRecent] = useState<Recent>();
-  const [ready, setReady] = useState(false);
-  const [load, setLoad] = useState<Load>({ status: 'start' });
+  const recentRef = useRef<Recent | undefined>(undefined);
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
+  const [currentPhase, setPhase] = useState<Phase>('start');
+  const [elapsed, setElapsed] = useState(0);
+  const [problem, setProblem] = useState<{ message: string; diagnostic: string }>();
+  const [details, setDetails] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [limited, setLimited] = useState(false);
   const [light, setLight] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [layers, setLayers] = useState<Layer[]>([]);
   const [measuring, setMeasuring] = useState(false);
   const [measure, setMeasure] = useState<Measurement>();
-  const loaded = load.status === 'loaded';
-  const failed = load.status === 'error';
+  const loaded = status === 'loaded';
+  const failed = status === 'error';
   const glass = light ? '#FFFFFFEB' : '#21282EF0';
   const border = light ? '#D3DDD5' : '#353F45';
   const ink = light ? '#23332E' : '#EFF5F1';
   const action = light ? '#196C57' : mint;
 
+  const fail = useCallback(({ reason, detail }: Pick<Failure, 'reason' | 'detail'>, item = recentRef.current) => {
+    if (result.current === 'error') return;
+    result.current = 'error';
+    const header = version.current ?? item?.version;
+    const diagnostic = [
+      'Pafta ' + (Constants.expoConfig?.version ?? '?'),
+      'Android ' + (Platform.OS === 'android' ? Platform.constants.Release : '?') + ' (API ' + Platform.Version + ')',
+      'Cihaz: ' + inbox.deviceInfo(),
+      'Dosya: ' + (item ? item.size + ' bayt (' + item.format + ')' : '—'),
+      'Sürüm: ' + (header ?? '—'),
+      'Aşama: ' + phases[phase.current],
+      'Süre: ' + Math.round(performance.now() - started.current) + ' ms',
+      'Hata: ' + reason + ' · ' + detail.slice(0, 700),
+    ].join('\n');
+    inbox.logDiagnostic(diagnostic);
+    setSheet(false);
+    setProblem({ diagnostic, message: reason === 'unsupported' && header ? errors[reason] + ' (' + header + ').' : errors[reason] });
+    setStatus('error');
+  }, []);
+
   useEffect(() => {
-    alive.current = true;
+    let active = true;
+    started.current = performance.now();
     void getRecent(id).then((item) => {
-      if (!alive.current) return;
-      if (item) setRecent(item);
-      else setLoad({ status: 'error', message: 'Çizim cihazda bulunamadı.' });
+      if (!active) return;
+      if (item) {
+        recentRef.current = item;
+        setRecent(item);
+      } else fail({ reason: 'read', detail: 'Çizim cihazda bulunamadı.' });
+    }, (error) => {
+      if (active) fail({ reason: 'read', detail: String(error) });
     });
-    return () => { alive.current = false; };
-  }, [id]);
+    return () => { active = false; };
+  }, [id, fail]);
+
+  useEffect(() => {
+    if (status !== 'loading') return;
+    const interval = setInterval(() => setElapsed(Math.floor((performance.now() - started.current) / 1000)), 250);
+    // The native UI deadline still runs when the WebView thread is unavailable.
+    const budget = recent ? loadTimeout(recent.size) + 10_000 : 10_000;
+    const remaining = Math.max(0, budget - (performance.now() - started.current));
+    const timeout = setTimeout(() => {
+      if (result.current === 'loading') fail({ reason: 'timeout', detail: 'Görüntüleyici süresi doldu (' + budget + ' ms).' });
+    }, remaining);
+    return () => { clearInterval(interval); clearTimeout(timeout); };
+  }, [status, recent, fail]);
 
   function send(command: Command) {
-    web.current?.injectJavaScript('window.pafta.command(' + JSON.stringify(command) + ');true;');
+    void web.current?.send(JSON.stringify(command)).catch((error) => {
+      if (result.current === 'loading') fail({ reason: 'unknown', detail: String(error) });
+    });
   }
-
-  useEffect(() => {
-    if (ready && recent) {
-      web.current?.injectJavaScript('window.pafta.command(' + JSON.stringify({
-        type: 'begin', size: recent.size, format: recent.format,
-      } satisfies Command) + ');true;');
-    }
-  }, [ready, recent]);
-
-  useEffect(() => {
-    if (load.status === 'loaded' || load.status === 'error') return;
-    const timeout = setTimeout(() => {
-      setLoad({ status: 'error', message: 'Çizim hazırlanırken zaman aşımı oluştu.' });
-    }, 120_000);
-    return () => clearTimeout(timeout);
-  }, [load.status]);
 
   function fit() {
     send({ type: 'fit', top: top + 62, bottom: bottom + 79 });
   }
 
-  async function transfer(offset: number) {
-    if (!recent || offset <= sent.current || offset >= recent.size) return;
-    sent.current = offset;
-    if (offset === 0 || offset % (step * 4) === 0) {
-      setLoad({ status: 'transfer', fraction: offset / recent.size });
-    }
-    try {
-      const data = await readAsStringAsync(drawingFile(recent.id).uri, {
-        encoding: EncodingType.Base64, position: offset, length: Math.min(step, recent.size - offset),
-      });
-      if (alive.current) send({ type: 'chunk', offset, data });
-    } catch {
-      if (alive.current) setLoad({ status: 'error', message: 'Çizim dosyasının tamamı okunamadı.' });
-    }
-  }
-
-  function onMessage(event: WebViewMessageEvent) {
+  function onMessage({ nativeEvent }: NativeSyntheticEvent<{ data: string }>) {
+    if (result.current === 'error') return;
     let message: Event;
-    try { message = JSON.parse(event.nativeEvent.data); } catch { return; }
+    try { message = JSON.parse(nativeEvent.data); } catch { return; }
     switch (message.type) {
       case 'ready':
-        setReady(true);
+        if (!recent) return;
         fit();
-        break;
-      case 'ack':
-        void transfer(message.offset);
+        send({ type: 'open', size: recent.size, format: recent.format });
         break;
       case 'progress':
-        setLoad({ status: message.phase });
+        phase.current = message.phase;
+        if (message.version) version.current = message.version;
+        setPhase(message.phase);
         break;
       case 'loaded':
+        result.current = 'loaded';
         setLayers(message.layers);
-        setLoad({ status: 'loaded' });
-        console.info('[Pafta]', message.version, message.rendered, message.skipped);
+        setLimited(!!(message.skipped.GEOMETRI_SINIRI || message.skipped.DXF_KISMI_OKUMA));
+        setStatus('loaded');
+        inbox.logDiagnostic('Çizim açıldı · ' + message.version + ' · ' +
+          Math.round(performance.now() - started.current) + ' ms · ' + JSON.stringify(message.skipped));
         if (recent) {
           try { saveThumbnail(recent.id, message.thumbnail); } catch { /* The drawing remains available. */ }
         }
@@ -123,8 +169,7 @@ function Viewer({ id }: { id: string }) {
         void Haptics.selectionAsync();
         break;
       case 'error':
-        setLoad({ status: 'error', message: message.reason === 'empty'
-          ? 'Çizimde görüntülenebilir nesne bulunamadı.' : 'Bu çizim okunamadı.' });
+        fail(message);
         break;
     }
   }
@@ -140,9 +185,6 @@ function Viewer({ id }: { id: string }) {
     void Haptics.selectionAsync();
   }
 
-  const statusText = load.status === 'transfer'
-    ? 'Dosya yükleniyor… %' + Math.round((load.fraction ?? 0) * 100)
-    : load.status === 'parse' ? 'Çizim okunuyor…' : load.status === 'draw' ? 'Çizim hazırlanıyor…' : 'Görüntüleyici açılıyor…';
   const measurementText = measure?.distance !== undefined
     ? decimal.format(measure.distance) + ' ' + (units[measure.units ?? 0] ?? 'çizim birimi')
     : measure?.count === 1 ? 'İkinci noktayı seçin' : 'İlk noktayı seçin';
@@ -150,14 +192,8 @@ function Viewer({ id }: { id: string }) {
   return (
     <View style={[view.root, { backgroundColor: light ? canvasLight : canvasDark }]}>
       <StatusBar style={(sheet ? palette.dark : !light) ? 'light' : 'dark'} />
-      {!failed && <WebView<object> ref={web} source={{ uri: page }} originWhitelist={['file://*']}
-        onShouldStartLoadWithRequest={(request) => request.url === page}
-        javaScriptEnabled allowFileAccess allowFileAccessFromFileURLs={false}
-        allowUniversalAccessFromFileURLs={false} domStorageEnabled={false}
-        cacheEnabled={false} setSupportMultipleWindows={false} overScrollMode="never"
-        onMessage={onMessage} onError={() => setLoad({ status: 'error', message: 'Görüntüleyici başlatılamadı.' })}
-        onRenderProcessGone={() => setLoad({ status: 'error', message: 'Bu çizim için yeterli bellek yok.' })}
-        style={{ backgroundColor: light ? canvasLight : canvasDark }} />}
+      {!failed && !!recent && <DrawingView ref={web} drawingId={recent.id} style={view.root}
+        onMessage={onMessage} onFailure={({ nativeEvent }) => fail(nativeEvent)} />}
       <View style={[view.top, { top: top + 8 }]} pointerEvents="box-none">
         <View style={[view.buttonGlass, { backgroundColor: glass, borderColor: border }]}>
           <IconButton label="Geri" icon="arrow-left" color={ink} onPress={back} />
@@ -168,16 +204,46 @@ function Viewer({ id }: { id: string }) {
         </View>}
       </View>
       {!loaded && <View style={view.loading} pointerEvents="box-none">
-        <View accessible accessibilityLiveRegion="polite" style={[view.loadingBubble, { backgroundColor: glass, borderColor: border }]}>
+        <View accessibilityLiveRegion="polite" style={[view.loadingBubble, { backgroundColor: glass, borderColor: border }]}>
           {failed ? <MaterialCommunityIcons name="file-alert-outline" size={27} color={action} />
             : <ActivityIndicator color={action} />}
-          <Text style={[view.loadingText, { color: ink }]}>{failed ? load.message : statusText}</Text>
-          {load.status === 'transfer' && <View style={[view.progress, { backgroundColor: border }]}>
-            <View style={{ width: Math.round((load.fraction ?? 0) * 100) + '%', height: 3, backgroundColor: action }} />
-          </View>}
+          <Text style={[view.loadingText, { color: ink }]}>{failed ? problem?.message : phases[currentPhase] + '…'}</Text>
+          {failed && problem ? <>
+            <View style={view.actions}>
+              <Pressable accessibilityRole="button" onPress={retry} style={view.action}>
+                <Text style={[view.actionText, { color: action }]}>Tekrar dene</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" onPress={back} style={view.action}>
+                <Text style={[view.actionText, { color: ink }]}>Geri</Text>
+              </Pressable>
+            </View>
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }}
+              onPress={() => setDetails(!details)} style={view.action}>
+              <Text style={{ color: ink }}>Ayrıntılar {details ? '▴' : '▾'}</Text>
+            </Pressable>
+            {details && <>
+              <ScrollView style={view.details}>
+                <Text selectable style={[view.diagnostic, { color: ink }]}>{problem.diagnostic}</Text>
+              </ScrollView>
+              <Pressable accessibilityRole="button" onPress={() => {
+                inbox.copyDiagnostic(problem.diagnostic);
+                setCopied(true);
+              }} style={view.action}>
+                <Text style={[view.actionText, { color: action }]}>{copied ? 'Kopyalandı' : 'Kopyala'}</Text>
+              </Pressable>
+            </>}
+          </> : <>
+            <Text style={{ color: ink }}>{elapsed} sn</Text>
+            {elapsed >= 3 && <Pressable accessibilityRole="button" onPress={back} style={view.action}>
+              <Text style={[view.actionText, { color: action }]}>İptal</Text>
+            </Pressable>}
+          </>}
         </View>
       </View>}
       {loaded && <View style={[view.toolsArea, { bottom: bottom + 14 }]} pointerEvents="box-none">
+        {limited && <View style={[view.measurePill, { backgroundColor: glass, borderColor: border }]}>
+          <Text style={[view.measureText, { color: ink }]}>Çizim kısmen gösteriliyor</Text>
+        </View>}
         {measuring && <View style={[view.measurePill, { backgroundColor: glass, borderColor: border }]}>
           <MaterialCommunityIcons name="ruler" color={action} size={18} />
           <Text accessibilityLiveRegion="polite" style={[view.measureText, { color: ink }]}>{measurementText}</Text>
@@ -240,7 +306,11 @@ const view = StyleSheet.create({
   loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   loadingBubble: { minWidth: 210, maxWidth: '80%', borderRadius: 20, borderWidth: 1, padding: 20, gap: 12, alignItems: 'center' },
   loadingText: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  progress: { width: '100%', height: 3, borderRadius: 3, overflow: 'hidden' },
+  actions: { flexDirection: 'row', justifyContent: 'center', flexWrap: 'wrap', gap: 5 },
+  action: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 },
+  actionText: { fontSize: 14, fontWeight: '700' },
+  details: { alignSelf: 'stretch', maxHeight: 190 },
+  diagnostic: { fontFamily: 'monospace', fontSize: 11 },
   layerSummary: { fontSize: 13, marginBottom: 11 },
   layerList: { flexGrow: 0 },
   layerRow: { flexDirection: 'row', alignItems: 'center', minHeight: 50, borderTopWidth: StyleSheet.hairlineWidth },
