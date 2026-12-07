@@ -1,6 +1,7 @@
 import { Dwg_Error, LibreDwg } from '@mlightcad/libredwg-web';
 import createModule from 'pafta-wasm';
 import { makeDrawing } from './geometry';
+import { installLazyBlocks } from './lazy-blocks';
 import { failure, type Format, type Phase, type Reason, type WorkerEvent } from './protocol';
 
 declare const self: EventTarget & {
@@ -90,11 +91,17 @@ self.onmessage = async ({ data: { size, format } }) => {
       return;
     }
     const parser = LibreDwg.createByWasmInstance(module);
+    installLazyBlocks();
     const { database, stats } = parser.convertEx(pointer);
-    parser.dwg_free(pointer);
     const drawingVersion = version ?? database.header.ACADVER ?? format;
     progress('geometry', drawingVersion);
-    const drawing = makeDrawing(database, drawingVersion, stats.unknownEntityCount, stats.invalidMeshCount);
+    // Block entities convert lazily from the native drawing, so free it only after geometry is built.
+    let drawing;
+    try {
+      drawing = makeDrawing(database, drawingVersion, stats.unknownEntityCount, stats.invalidMeshCount);
+    } finally {
+      parser.dwg_free(pointer);
+    }
     if (format === 'DXF' && error & critical) drawing.skipped.DXF_KISMI_OKUMA = error;
     stop({ type: 'drawing', drawing });
   } catch (error) {

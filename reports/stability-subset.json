@@ -1,35 +1,13 @@
 [
   {
-    "file": "real-world/Wellington-Gaps.dwg",
-    "bytes": 25221981,
-    "peakRendererMiB": 638.5,
+    "file": "private/iksa.dwg",
+    "bytes": 19111040,
+    "peakRendererMiB": 1081.4,
     "status": "ok",
-    "elapsedMs": 12382,
-    "parseMs": 1765,
+    "elapsedMs": 9560,
+    "parseMs": 937,
     "phase": "draw",
-    "version": "AC1014",
-    "limited": true
-  },
-  {
-    "file": "real-world/Wellington-Ngauranga.dwg",
-    "bytes": 19046581,
-    "peakRendererMiB": 578.4,
-    "status": "ok",
-    "elapsedMs": 10718,
-    "parseMs": 1340,
-    "phase": "draw",
-    "version": "AC1014",
-    "limited": true
-  },
-  {
-    "file": "real-world/Wellington-Takapu-Valley.dwg",
-    "bytes": 19211736,
-    "peakRendererMiB": 563.9,
-    "status": "ok",
-    "elapsedMs": 10645,
-    "parseMs": 1399,
-    "phase": "draw",
-    "version": "AC1014",
+    "version": "AC1021",
     "limited": true
   }
 ]

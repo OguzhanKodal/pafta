@@ -5,3 +5,7 @@ declare module 'pafta-wasm' {
     onAbort: (reason: unknown) => void;
   }): Promise<Instance>;
 }
+
+declare module 'pafta-libredwg-converter' {
+  export class LibreDwgConverter {}
+}

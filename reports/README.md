@@ -1,5 +1,9 @@
 # Pafta release verification
 
+## Pafta 1.0.2
+
+[Pafta-1.0.2.apk](Pafta-1.0.2.apk), ARM64, versionCode 3, same signing as 1.0.0/1.0.1. Lazy block conversion (see notes.md). On the Android 15 emulator (2.5 GB RAM) the owner's 19 MB R2007 drawing opened in 37 s instead of 45 s, and the low-memory killer no longer had to kill other processes during the load ([screenshot](android-1.0.2-iksa.png)). The drawing is still shown partially (65k-item geometry budget; the full drawing has ~454k items and ~3M points). The Chrome corpus kept the same result for every file ([stability-corpus.json](stability-corpus.json)).
+
 ## Pafta 1.0.1
 
 [Pafta-1.0.1.apk](Pafta-1.0.1.apk) is the ARM64 local release, 40,204,852 bytes, with Android versionCode 2. The certificate matches Pafta 1.0.0 and the APK installed over the existing emulator install with `adb install -r`. The release omits `android.permission.INTERNET`.

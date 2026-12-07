@@ -59,3 +59,7 @@ reports/*.png
 test-data/stress-*.dxf
 
 .avd/
+
+# local profiler output
+scripts/.profile-drawing.mjs
+scripts/libredwg-web.wasm
