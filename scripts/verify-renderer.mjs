@@ -133,21 +133,30 @@ try {
       }
       await page.waitForFunction(() => window.paftaReports.some((e) => e.type === 'loaded' || e.type === 'error'),
         undefined, { timeout: baseline ? 90_000 : 25_000 + Math.min(30, bytes / 1048576) * 2000 });
+      // Large drawings stream: 'loaded' arrives with the first part, then 'update' events until done.
+      await page.waitForFunction(() => window.paftaReports.some((e) => e.type === 'error' ||
+        (e.type === 'loaded' && e.done) || (e.type === 'update' && e.done)), undefined, { timeout: 180_000 });
+      // Let the progressive renderer finish its frames.
+      await delay(400);
       const events = await page.evaluate(() => window.paftaReports.map(({ thumbnail, layers, ...event }) => ({
         ...event, thumbnail: !!thumbnail?.startsWith('data:image/'),
       })));
       const phases = events.filter((event) => event.type === 'progress');
-      const outcome = events.find((event) => event.type === 'loaded' || event.type === 'error');
+      const first = events.find((event) => event.type === 'loaded' || event.type === 'error');
+      const last = events.findLast((event) => event.type === 'update' && event.done);
+      const outcome = first.type === 'loaded' && last
+        ? { ...first, skipped: { ...first.skipped, ...last.skipped }, at: last.at, thumbnail: last.thumbnail } : first;
       const parse = phases.find((event) => event.phase === 'parse');
       const afterParse = phases.find((event) => event.phase === 'convert');
       Object.assign(result, {
         status: outcome.type === 'loaded' ? 'ok' : outcome.reason,
+        firstMs: Math.round(first.at - start),
         elapsedMs: Math.round(outcome.at - start),
         parseMs: parse ? Math.round((afterParse?.at ?? outcome.at) - parse.at) : null,
         phase: phases.at(-1)?.phase ?? 'start',
         version: outcome.version ?? [...phases].reverse().find((event) => event.version)?.version,
         detail: outcome.detail,
-        limited: !!(outcome.skipped?.GEOMETRI_SINIRI || outcome.skipped?.DXF_KISMI_OKUMA),
+        limited: !!(outcome.skipped?.GEOMETRI_SINIRI || outcome.skipped?.DXF_KISMI_OKUMA || outcome.skipped?.YUKLEME_KESILDI),
       });
       if (fault) assert.equal(result.status, fault === 'wasm' ? 'unknown' : fault);
       if (smoke) {

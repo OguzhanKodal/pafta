@@ -6,3 +6,5 @@
 - Extend model-space support to paper-space layouts, external references, proxy objects, linetypes, lineweights, and patterned hatch fill. Add spatial indexing if very dense drawings require it.
 - Test sharing from signed-in Gmail, WhatsApp, Telegram and Drive against their current MIME/URI behavior.
 - Decide the distribution license and signing strategy before distributing through Google Play.
+- Speed up the first view on phones: on the emulator ~11 s of the 19 s is reading (WASM startup + LibreDWG decode). Consider caching the compiled WASM module, and reading model-space entities straight from the native heap instead of the JS converter.
+- Order streaming by what is on screen (or by sheet) instead of by entity order.

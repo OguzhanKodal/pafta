@@ -10,7 +10,8 @@ type Supported = DwgArcEntity | DwgAttribEntity | DwgCircleEntity | DwgDimension
   | DwgEllipseEntity | DwgHatchEntity | DwgInsertEntity | DwgLineEntity | DwgLWPolylineEntity
   | DwgMTextEntity | DwgPolyline2dEntity | DwgPolyline3dEntity | DwgSolidEntity | DwgSplineEntity
   | DwgTextEntity | DwgTraceEntity | DwgAttdefEntity;
-import type { Bounds, Drawing, Label, Matrix, Point, Style } from './protocol';
+import type { Bounds, Drawing, Matrix, Point } from './protocol';
+import { GeometryWriter, emptyBounds, include } from './packed';
 
 const identity: Matrix = [1, 0, 0, 1, 0, 0];
 const turn = Math.PI * 2;
@@ -63,22 +64,6 @@ function plane(normal?: { x: number; y: number; z?: number }, elevation = 0): Ma
   const ay = Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64 ? 0 : nx;
   const length = Math.hypot(ax, ay);
   return [ax / length, ay / length, -nz * ay / length, nz * ax / length, nx * elevation, ny * elevation];
-}
-
-export function emptyBounds(): Bounds {
-  return [Infinity, Infinity, -Infinity, -Infinity];
-}
-
-export function include(bounds: Bounds, x: number, y: number) {
-  bounds[0] = Math.min(bounds[0], x);
-  bounds[1] = Math.min(bounds[1], y);
-  bounds[2] = Math.max(bounds[2], x);
-  bounds[3] = Math.max(bounds[3], y);
-}
-
-export function union(bounds: Bounds, other: Bounds) {
-  include(bounds, other[0], other[1]);
-  include(bounds, other[2], other[3]);
 }
 
 function ellipse(center: Point, rx: number, ry: number, rotation: number, start: number, end: number, ccw = true) {
@@ -169,9 +154,26 @@ function plainText(text: string) {
     .replace(/\\P/g, '\n').replace(/\\~/g, ' ');
 }
 
-type Container = { matrix: Matrix; layer: string; style: Style; depth: number };
+type Container = { matrix: Matrix; layer: string; layerSet: number; color: string; depth: number };
 
-export function makeDrawing(db: DwgDatabase, version: string, unknown: number, invalidMesh: number): Drawing {
+export type Stream = (drawing: Drawing, layers: () => Drawing['layers'], progress: number) => void;
+
+function headerExtents(db: DwgDatabase): Bounds | undefined {
+  const min = db.header.EXTMIN;
+  const max = db.header.EXTMAX;
+  if (!min || !max) return undefined;
+  const bounds: Bounds = [min.x, min.y, max.x, max.y];
+  const span = Math.max(bounds[2] - bounds[0], bounds[3] - bounds[1]);
+  // AutoCAD writes ±1e20 when extents were never computed.
+  return bounds.every((v) => Number.isFinite(v) && Math.abs(v) < 1e15) && span > 0 ? bounds : undefined;
+}
+
+/**
+ * Normalizes model space into packed chunks. With `stream`, partial geometry is handed out every few
+ * hundred milliseconds (the callback takes ownership of `drawing.chunks` and may empty it).
+ */
+export function makeDrawing(db: DwgDatabase, version: string, unknown: number, invalidMesh: number,
+  stream?: Stream): Drawing {
   const layers = new Map(db.tables.LAYER.entries.map((layer) => [layer.name, {
     name: layer.name,
     color: layer.colorIndex >= 1 && layer.colorIndex <= 255 ? aci(layer.colorIndex) : rgb(layer.color),
@@ -180,19 +182,58 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
   const blocks = new Map(db.tables.BLOCK_RECORD.entries.map((block) => [block.name.toUpperCase(), block]));
   const active = new Set<string>();
   const drawing: Drawing = {
-    items: [], layers: [], bounds: emptyBounds(), skipped: Object.create(null),
-    rendered: Object.create(null), units: db.header.INSUNITS ?? 0, version,
+    chunks: [], itemCount: 0, layers: [], layerSets: [{ names: [], bounds: emptyBounds() }],
+    styles: [], strings: [], bounds: emptyBounds(), skipped: Object.create(null),
+    rendered: Object.create(null), units: db.header.INSUNITS ?? 0, version, extents: headerExtents(db),
   };
   if (unknown) drawing.skipped.BILINMEYEN = unknown;
   if (invalidMesh) drawing.skipped.GECERSIZ_AG = invalidMesh;
   const skip = (type: string) => { drawing.skipped[type] = (drawing.skipped[type] ?? 0) + 1; };
   const count = (type: string) => { drawing.rendered[type] = (drawing.rendered[type] ?? 0) + 1; };
-  let pointsRemaining = 750_000;
-  let visitsRemaining = 200_000;
-  let textRemaining = 500_000;
-  const maxItems = 65_000;
+  const writer = new GeometryWriter(drawing);
+  const styleIds = new Map<string, number>();
+  const layerSets = new Map<string, number>();
+  const childSets = new Map<number, Map<string, number>>();
+  const indexedColors = Array.from({ length: 256 }, (_, index) => aci(index));
+  let pointsRemaining = 7_500_000;
+  let visitsRemaining = 2_000_000;
+  let textRemaining = 4_000_000;
+  const maxItems = 800_000;
+
+  function childSet(parent: number, layer: string) {
+    let children = childSets.get(parent);
+    if (!children) childSets.set(parent, children = new Map());
+    const cached = children.get(layer);
+    if (cached !== undefined) return cached;
+    const inherited = drawing.layerSets[parent].names;
+    if (inherited.includes(layer)) {
+      children.set(layer, parent);
+      return parent;
+    }
+    const names = [...inherited, layer].sort();
+    const key = JSON.stringify(names);
+    let id = layerSets.get(key);
+    if (id === undefined) {
+      id = drawing.layerSets.length;
+      drawing.layerSets.push({ names, bounds: emptyBounds() });
+      layerSets.set(key, id);
+    }
+    children.set(layer, id);
+    return id;
+  }
+
+  function styleId(layerSet: number, color: string) {
+    const key = layerSet + color;
+    let id = styleIds.get(key);
+    if (id === undefined) {
+      id = drawing.styles.length;
+      drawing.styles.push({ layerSet, color });
+      styleIds.set(key, id);
+    }
+    return id;
+  }
   function hasBudget() {
-    return visitsRemaining > 0 && pointsRemaining > 0 && drawing.items.length < maxItems;
+    return visitsRemaining > 0 && pointsRemaining > 0 && drawing.itemCount < maxItems;
   }
   const maxCurveInput = 8_000;
 
@@ -216,33 +257,19 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
       layers.set(layerName, layer);
     }
     const index = entity.colorIndex;
-    const color = entity.color != null ? rgb(entity.color) : index === 0 ? container.style.color
-      : index == null || Math.abs(index) >= 256 ? layer.color : aci(Math.abs(index));
-    const style = { layers: container.style.layers.includes(layerName) ? container.style.layers
-      : [...container.style.layers, layerName], color };
+    const color = entity.color != null ? rgb(entity.color) : index === 0 ? container.color
+      : index == null || !indexedColors[Math.abs(index)] ? layer.color : indexedColors[Math.abs(index)];
+    const layerSet = childSet(container.layerSet, layerName);
     const matrix = container.matrix;
-    const before = drawing.items.length;
+    const before = drawing.itemCount;
     function plot(paths: Point[][], closed = false, kind: 'stroke' | 'fill' = 'stroke', transform = matrix) {
-      const bounds = emptyBounds();
-      const packed: number[][] = [];
-      for (const path of paths) {
-        if (path.length > pointsRemaining) {
-          skip('GEOMETRI_SINIRI');
-          return;
-        }
-        const coordinates: number[] = [];
-        for (const point of path) {
-          const p = apply(transform, point);
-          if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
-          include(bounds, p.x, p.y);
-          coordinates.push(p.x, p.y);
-        }
-        if (coordinates.length < 4) continue;
-        packed.push(coordinates);
-        pointsRemaining -= coordinates.length / 2;
+      let size = 0;
+      for (const path of paths) size += path.length;
+      if (size > pointsRemaining) {
+        skip('GEOMETRI_SINIRI');
+        return;
       }
-      if (!packed.length) return;
-      drawing.items.push({ ...style, kind, paths: packed, closed, bounds });
+      pointsRemaining -= writer.plot(styleId(layerSet, color), paths, closed, kind === 'fill', transform);
     }
     function block(name: string, transform: (base: Point, row: number, col: number) => Matrix, rows = 1, cols = 1) {
       const key = name?.toUpperCase();
@@ -251,13 +278,14 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
         skip(entity.type);
         return false;
       }
-      if (!record.entities.length) return true;
+      const members = record.entities;
+      if (!members.length) return true;
       active.add(key);
       for (let row = 0; row < rows && hasBudget(); row++) {
         for (let col = 0; col < cols && hasBudget(); col++) {
           const local = compose(matrix, transform(record.basePoint ?? origin, row, col));
-          const child = { matrix: local, layer: layerName, style, depth: container.depth + 1 };
-          for (const member of record.entities) {
+          const child = { matrix: local, layer: layerName, layerSet, color, depth: container.depth + 1 };
+          for (const member of members) {
             if (!hasBudget()) break;
             visit(member, child);
           }
@@ -334,7 +362,7 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
           row * ent.rowSpacing - base.y * ent.yScale,
         ]), Math.min(1024, ent.rowCount || 1), Math.min(1024, ent.columnCount || 1))) return;
         for (const attribute of ent.attribs ?? []) {
-          visit(attribute, { ...container, layer: layerName, style });
+          visit(attribute, { ...container, layer: layerName, layerSet, color });
         }
         break;
       }
@@ -355,17 +383,18 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
         textRemaining -= label.text.length;
         const attachment = mtext ? (label.attachmentPoint || 1) - 1 : 0;
         const alignment = mtext ? attachment % 3 : label.halign;
-        const baseline = mtext ? (['top', 'middle', 'bottom'] as const)[Math.floor(attachment / 3)]
-          : (['alphabetic', 'bottom', 'middle', 'top'] as const)[label.valign];
-        const align: Label['align'] = alignment === 1 || alignment === 4 ? 'center' : alignment === 2 ? 'right' : 'left';
+        const baseline = mtext ? ([3, 2, 1][Math.floor(attachment / 3)] ?? 0)
+          : label.valign >= 1 && label.valign <= 3 ? label.valign : 0;
+        const align = alignment === 1 || alignment === 4 ? 1 : alignment === 2 ? 2 : 0;
         const at = mtext ? label.insertionPoint : (label.halign || label.valign) && label.endPoint ? label.endPoint : label.startPoint;
         if (!at) break;
         const projected = mtext ? matrix : compose(matrix, plane(label.extrusionDirection, label.elevation));
         const transform = compose(projected, position(at, label.rotation || 0, mtext ? 1 : label.xScale || 1));
-        const lines = plainText(label.text).split(/\r?\n/);
+        const content = plainText(label.text);
+        const lines = content.split(/\r?\n/);
         const height = Math.abs(label.textHeight);
         const width = Math.max(1, ...lines.map((line) => line.length)) * height * 0.65;
-        const offset = align === 'center' ? -width / 2 : align === 'right' ? -width : 0;
+        const offset = align === 1 ? -width / 2 : align === 2 ? -width : 0;
         const bounds = emptyBounds();
         for (const x of [offset, offset + width]) {
           for (const y of [-height * lines.length, height]) {
@@ -374,8 +403,7 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
           }
         }
         if (bounds.every(Number.isFinite)) {
-          drawing.items.push({ ...style, kind: 'text', lines, transform, width, height, align,
-            baseline: baseline ?? 'alphabetic', bounds });
+          writer.label(styleId(layerSet, color), content, lines, transform, height, align, baseline, bounds);
         }
         break;
       }
@@ -386,20 +414,27 @@ export function makeDrawing(db: DwgDatabase, version: string, unknown: number, i
         skip(entity.type);
         return;
     }
-    if (drawing.items.length > before) count(entity.type);
+    if (drawing.itemCount > before) count(entity.type);
   }
 
-  const model: Container = { matrix: identity, layer: '0', style: { color: fixedColors[7], layers: [] }, depth: 0 };
-  for (const entity of db.entities) {
+  const model: Container = { matrix: identity, layer: '0', color: fixedColors[7], layerSet: 0, depth: 0 };
+  const usedLayers = () => [...writer.usedLayers].map((name) => layers.get(name)!)
+    .sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  const total = db.entities.length;
+  let next = performance.now() + 600;
+  for (let i = 0; i < total; i++) {
     if (!hasBudget()) {
       skip('GEOMETRI_SINIRI');
       break;
     }
-    visit(entity, model);
+    visit(db.entities[i], model);
+    if (stream && performance.now() >= next) {
+      writer.flushPending();
+      if (drawing.chunks.length) stream(drawing, usedLayers, (i + 1) / total);
+      next = performance.now() + 400;
+    }
   }
-  for (const item of drawing.items) union(drawing.bounds, item.bounds);
-  const usedLayers = new Set<string>();
-  for (const item of drawing.items) for (const layer of item.layers) usedLayers.add(layer);
-  drawing.layers = [...usedLayers].map((name) => layers.get(name)!).sort((a, b) => a.name.localeCompare(b.name, 'tr', { numeric: true }));
+  writer.finish();
+  drawing.layers = usedLayers();
   return drawing;
 }

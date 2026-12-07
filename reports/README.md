@@ -1,5 +1,9 @@
 # Pafta release verification
 
+## Pafta 1.1.0
+
+[Pafta-1.1.0.apk](Pafta-1.1.0.apk), ARM64, versionCode 4, same signing. The owner's 19 MB R2007 drawing is shown in full (≈454k items, ≈3.0M points, 45 MB of typed geometry). Android 15 emulator (2.5 GB RAM): first view after 18.7 s, complete after 62 s while staying interactive; no ANR and no low-memory kills; app process PSS ≈298 MB, WebView renderer ≈275 MB. Chrome on the Mac: first view 3.2 s, complete 10.1 s. Corpus: identical statuses for all 163 files; the big real-world DWGs open 1.5–2.7× faster and none is partial any more (only the synthetic 30 MiB DXF stays limited). Node profile of the owner's drawing: geometry 10.8 s → 8.8 s with lean entity reading. Screenshots: `android-1.1.0-iksa-fit.png`, `android-1.1.0-iksa-zoom.png`, `android-1.1.0-iksa-detail.png`, `android-1.1.0-layers.png` (local only).
+
 ## Pafta 1.0.2
 
 [Pafta-1.0.2.apk](Pafta-1.0.2.apk), ARM64, versionCode 3, same signing as 1.0.0/1.0.1. Lazy block conversion (see notes.md). On the Android 15 emulator (2.5 GB RAM) the owner's 19 MB R2007 drawing opened in 37 s instead of 45 s, and the low-memory killer no longer had to kill other processes during the load ([screenshot](android-1.0.2-iksa.png)). The drawing is still shown partially (65k-item geometry budget; the full drawing has ~454k items and ~3M points). The Chrome corpus kept the same result for every file ([stability-corpus.json](stability-corpus.json)).

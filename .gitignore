@@ -63,3 +63,4 @@ test-data/stress-*.dxf
 # local profiler output
 scripts/.profile-drawing.mjs
 scripts/libredwg-web.wasm
+scripts/.zoom-shot.mjs

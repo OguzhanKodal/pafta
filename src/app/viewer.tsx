@@ -39,6 +39,20 @@ const errors: Record<Reason, string> = {
 };
 const units: Record<number, string> = { 1: 'in', 2: 'ft', 4: 'mm', 5: 'cm', 6: 'm',
   7: 'km', 8: 'µin', 9: 'mil', 10: 'yd', 11: 'Å', 12: 'nm', 13: 'µm', 14: 'dm' };
+function elapsedSince(start: number) {
+  return Math.round(performance.now() - start);
+}
+
+function isLimited(skipped: Record<string, number>) {
+  return !!(skipped.GEOMETRI_SINIRI || skipped.DXF_KISMI_OKUMA || skipped.YUKLEME_KESILDI);
+}
+
+/** Adds newly streamed layers; keeps the visibility the user already chose for known ones. */
+function mergeLayers(current: Layer[], incoming: Layer[]) {
+  const known = new Map(current.map((layer) => [layer.name, layer]));
+  return incoming.map((layer) => known.get(layer.name) ?? layer);
+}
+
 const decimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 4 });
 type Measurement = Extract<Event, { type: 'measurement' }>;
 
@@ -69,6 +83,8 @@ function Viewer({ id, retry }: { id: string; retry(): void }) {
   const [details, setDetails] = useState(false);
   const [copied, setCopied] = useState(false);
   const [limited, setLimited] = useState(false);
+  // Share of a large drawing still streaming in after it is first shown (undefined when complete).
+  const [streaming, setStreaming] = useState<number>();
   const [light, setLight] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [layers, setLayers] = useState<Layer[]>([]);
@@ -156,12 +172,22 @@ function Viewer({ id, retry }: { id: string; retry(): void }) {
       case 'loaded':
         result.current = 'loaded';
         setLayers(message.layers);
-        setLimited(!!(message.skipped.GEOMETRI_SINIRI || message.skipped.DXF_KISMI_OKUMA));
+        setLimited(isLimited(message.skipped));
+        setStreaming(message.done ? undefined : message.progress);
         setStatus('loaded');
         inbox.logDiagnostic('Çizim açıldı · ' + message.version + ' · ' +
-          Math.round(performance.now() - started.current) + ' ms · ' + JSON.stringify(message.skipped));
-        if (recent) {
-          try { saveThumbnail(recent.id, message.thumbnail); } catch { /* The drawing remains available. */ }
+          elapsedSince(started.current) + ' ms · ' + (message.done ? 'tam' : 'akış') +
+          ' · ' + JSON.stringify(message.skipped));
+        if (message.done) storeThumbnail(message.thumbnail);
+        break;
+      case 'update':
+        if (message.layers.length) setLayers((current) => mergeLayers(current, message.layers));
+        if (isLimited(message.skipped)) setLimited(true);
+        setStreaming(message.done ? undefined : message.progress);
+        if (message.done) {
+          inbox.logDiagnostic('Çizim tamamlandı · ' + elapsedSince(started.current) + ' ms · ' +
+            JSON.stringify(message.skipped));
+          if (message.thumbnail) storeThumbnail(message.thumbnail);
         }
         break;
       case 'measurement':
@@ -172,6 +198,11 @@ function Viewer({ id, retry }: { id: string; retry(): void }) {
         fail(message);
         break;
     }
+  }
+
+  function storeThumbnail(thumbnail: string) {
+    if (!recent || !thumbnail) return;
+    try { saveThumbnail(recent.id, thumbnail); } catch { /* The drawing remains available. */ }
   }
 
   function back() {
@@ -241,7 +272,11 @@ function Viewer({ id, retry }: { id: string; retry(): void }) {
         </View>
       </View>}
       {loaded && <View style={[view.toolsArea, { bottom: bottom + 14 }]} pointerEvents="box-none">
-        {limited && <View style={[view.measurePill, { backgroundColor: glass, borderColor: border }]}>
+        {streaming !== undefined && <View style={[view.measurePill, view.streamPill, { backgroundColor: glass, borderColor: border }]}>
+          <ActivityIndicator size="small" color={action} />
+          <Text style={[view.measureText, { color: ink }]}>Çizim tamamlanıyor · %{Math.round(streaming * 100)}</Text>
+        </View>}
+        {limited && streaming === undefined && <View style={[view.measurePill, { backgroundColor: glass, borderColor: border }]}>
           <Text style={[view.measureText, { color: ink }]}>Çizim kısmen gösteriliyor</Text>
         </View>}
         {measuring && <View style={[view.measurePill, { backgroundColor: glass, borderColor: border }]}>
@@ -303,6 +338,7 @@ const view = StyleSheet.create({
   divider: { height: 23, width: 1 },
   measurePill: { flexDirection: 'row', gap: 8, paddingVertical: 10, paddingHorizontal: 13, alignItems: 'center', borderWidth: 1, borderRadius: 14 },
   measureText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  streamPill: { paddingVertical: 8 },
   loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   loadingBubble: { minWidth: 210, maxWidth: '80%', borderRadius: 20, borderWidth: 1, padding: 20, gap: 12, alignItems: 'center' },
   loadingText: { fontSize: 14, fontWeight: '600', textAlign: 'center' },

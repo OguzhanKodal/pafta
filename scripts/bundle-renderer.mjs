@@ -24,6 +24,7 @@ const [wasm, html, worker, viewer] = await Promise.all([
         // renderer/lazy-blocks.ts patches the converter prototype.
         builder.onResolve({ filter: /^@mlightcad\/libredwg-web$/ }, () => ({ path: resolve(upstream, '../lib/index.js') }));
         builder.onResolve({ filter: /^pafta-libredwg-converter$/ }, () => ({ path: resolve(upstream, '../lib/converter/converter.js') }));
+        builder.onResolve({ filter: /^pafta-libredwg-entity-converter$/ }, () => ({ path: resolve(upstream, '../lib/converter/entityConverter.js') }));
       },
     }],
   }),

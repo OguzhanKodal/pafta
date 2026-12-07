@@ -9,3 +9,7 @@ declare module 'pafta-wasm' {
 declare module 'pafta-libredwg-converter' {
   export class LibreDwgConverter {}
 }
+
+declare module 'pafta-libredwg-entity-converter' {
+  export class LibreEntityConverter {}
+}

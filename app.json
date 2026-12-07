@@ -2,13 +2,13 @@
   "expo": {
     "name": "Pafta",
     "slug": "pafta",
-    "version": "1.0.2",
+    "version": "1.1.0",
     "icon": "./assets/icon.png",
     "scheme": "pafta",
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.nuvedigital.pafta",
-      "versionCode": 3,
+      "versionCode": 4,
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",

@@ -2,21 +2,11 @@
   {
     "file": "example_2000.dwg",
     "bytes": 582572,
-    "peakRendererMiB": 448.8,
+    "peakRendererMiB": 472.4,
     "status": "ok",
-    "elapsedMs": 863,
-    "parseMs": 151,
-    "phase": "draw",
-    "version": "AC1015",
-    "limited": false
-  },
-  {
-    "file": "example_2000.dxf",
-    "bytes": 1387952,
-    "peakRendererMiB": 347.6,
-    "status": "ok",
-    "elapsedMs": 843,
-    "parseMs": 125,
+    "firstMs": 408,
+    "elapsedMs": 408,
+    "parseMs": 104,
     "phase": "draw",
     "version": "AC1015",
     "limited": false
@@ -24,23 +14,25 @@
   {
     "file": "pafta-plan.dxf",
     "bytes": 4755,
-    "peakRendererMiB": 331.4,
+    "peakRendererMiB": 358.5,
     "status": "ok",
-    "elapsedMs": 473,
-    "parseMs": 28,
+    "firstMs": 116,
+    "elapsedMs": 116,
+    "parseMs": 16,
     "phase": "draw",
     "version": "AC1021",
     "limited": false
   },
   {
-    "file": "stress-30mib.dxf",
-    "bytes": 31457217,
-    "peakRendererMiB": 420.8,
+    "file": "private/iksa.dwg",
+    "bytes": 19111040,
+    "peakRendererMiB": 737.8,
     "status": "ok",
-    "elapsedMs": 778,
-    "parseMs": 221,
+    "firstMs": 3056,
+    "elapsedMs": 9866,
+    "parseMs": 1278,
     "phase": "draw",
     "version": "AC1021",
-    "limited": true
+    "limited": false
   }
 ]

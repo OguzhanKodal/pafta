@@ -9,4 +9,5 @@ await build({ entryPoints: ['scripts/profile-drawing.ts'], bundle: true, platfor
   plugins: [{ name: 'a', setup(b) {
     b.onResolve({ filter: /^@mlightcad\/libredwg-web$/ }, () => ({ path: resolve(upstream, '../lib/index.js') }));
     b.onResolve({ filter: /^pafta-libredwg-converter$/ }, () => ({ path: resolve(upstream, '../lib/converter/converter.js') }));
+    b.onResolve({ filter: /^pafta-libredwg-entity-converter$/ }, () => ({ path: resolve(upstream, '../lib/converter/entityConverter.js') }));
   } }], external: ['*.wasm'] });
