@@ -47,3 +47,7 @@ Download the optional fixtures listed in [test-data/SOURCES.md](test-data/SOURCE
 Copyright (C) 2026 Oguzhan Kodal. Pafta is free software released under the [GNU General Public License v3.0](LICENSE).
 
 DWG and DXF parsing uses [@mlightcad/libredwg-web 0.9.10](https://www.npmjs.com/package/@mlightcad/libredwg-web/v/0.9.10) (**GPL-3.0**), built on [GNU LibreDWG](https://www.gnu.org/software/libredwg/) (**GPL-3.0-or-later**). Its WASM build uses [Emscripten](https://github.com/emscripten-core/emscripten/blob/main/LICENSE) (MIT or University of Illinois/NCSA) and [zlib](https://zlib.net/zlib_license.html) (Zlib).
+
+---
+
+Powered by [Nüve Dijital](https://nuvedigital.com)
