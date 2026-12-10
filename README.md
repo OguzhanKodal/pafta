@@ -44,8 +44,6 @@ Download the optional fixtures listed in [test-data/SOURCES.md](test-data/SOURCE
 
 ## License
 
-The existing Pafta source license is in [LICENSE](LICENSE). The bundled parser package [@mlightcad/libredwg-web 0.9.10](https://www.npmjs.com/package/@mlightcad/libredwg-web/v/0.9.10) declares **GPL-3.0** and uses [GNU LibreDWG](https://github.com/mlightcad/libredwg-web/blob/master/libredwg.spec) under **GPL-3.0-or-later**. Both DWG and DXF use this parser. The package has no npm runtime dependencies of its own. Its WASM build uses [Emscripten](https://github.com/emscripten-core/emscripten/blob/main/LICENSE) (MIT or University of Illinois/NCSA) and [zlib](https://zlib.net/zlib_license.html) (Zlib).
+Copyright (C) 2026 Oguzhan Kodal. Pafta is free software released under the [GNU General Public License v3.0](LICENSE).
 
-Google Play distribution may be possible with a GPL-compliant release. Plan to preserve the required notices and make complete corresponding source available to recipients under GPL-compatible terms if the APK is distributed as a combined work. Bundling the parser as WebAssembly in a worker does not establish that Pafta may remain closed source. Consider releasing full corresponding source or replacing the decoder with a commercially licensed option such as [ODA Drawings SDK](https://www.opendesign.com/products/drawings). No distribution decision has been made. [GNU GPL v3](https://www.gnu.org/licenses/gpl-3.0.html)
-
-[Powered by Nüve Dijital](https://nuvedigital.com)
+DWG and DXF parsing uses [@mlightcad/libredwg-web 0.9.10](https://www.npmjs.com/package/@mlightcad/libredwg-web/v/0.9.10) (**GPL-3.0**), built on [GNU LibreDWG](https://www.gnu.org/software/libredwg/) (**GPL-3.0-or-later**). Its WASM build uses [Emscripten](https://github.com/emscripten-core/emscripten/blob/main/LICENSE) (MIT or University of Illinois/NCSA) and [zlib](https://zlib.net/zlib_license.html) (Zlib).
